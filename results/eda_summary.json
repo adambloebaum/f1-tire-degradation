@@ -1,0 +1,149 @@
+{
+  "ref_track_temp_c": 36.51682579433401,
+  "train_temp_min_c": 16.7,
+  "train_temp_max_c": 52.7,
+  "train_circuits": 24,
+  "ood_circuits": 20,
+  "ood_new_circuits": [
+    "Madrid"
+  ],
+  "funnel_train": {
+    "split": "train_2023_2025",
+    "total_races": 70,
+    "wet_races_dropped": 8,
+    "dry_races": 62,
+    "raw_laps": 77373,
+    "after_dry_races": 68508,
+    "after_valid_slick": 68282,
+    "after_lap1_and_pits": 63180,
+    "after_neutralized": 58991,
+    "after_deleted_and_sectors": 58076,
+    "after_107pct_outlier": 57940,
+    "clean_gap_10": 44711,
+    "clean_gap_15": 38334,
+    "clean_gap_20": 33024
+  },
+  "funnel_ood": {
+    "split": "ood_2026",
+    "total_races": 23,
+    "wet_races_dropped": 3,
+    "dry_races": 20,
+    "raw_laps": 26907,
+    "after_dry_races": 23113,
+    "after_valid_slick": 23022,
+    "after_lap1_and_pits": 21104,
+    "after_neutralized": 19886,
+    "after_deleted_and_sectors": 19465,
+    "after_107pct_outlier": 18764,
+    "clean_gap_10": 14787,
+    "clean_gap_15": 12913,
+    "clean_gap_20": 11529
+  },
+  "identifiability": {
+    "dry_races_count": 62,
+    "min_multi_stint_frac": 0.3,
+    "median_multi_stint_frac": 0.95,
+    "races_only_two_compounds": 8,
+    "mean_within_stint_corr": 1.0,
+    "overall_age_lap_corr": 0.44152532937968525,
+    "median_within_race_age_lap_corr": 0.4361690418612733,
+    "median_within_race_r2": 0.19028348177563087,
+    "used_stint_frac": 0.2098901098901099,
+    "stint_age_support": {
+      "SOFT": {
+        "total_stints": 385,
+        "median_max_age": 16.0,
+        "p90_max_age": 26.0,
+        "max_age": 37,
+        "stints_reaching": {
+          "5": 371,
+          "10": 326,
+          "15": 232,
+          "20": 135,
+          "25": 56,
+          "30": 12,
+          "35": 3,
+          "40": 0
+        }
+      },
+      "MEDIUM": {
+        "total_stints": 1112,
+        "median_max_age": 19.0,
+        "p90_max_age": 31.899999999999977,
+        "max_age": 77,
+        "stints_reaching": {
+          "5": 1102,
+          "10": 1013,
+          "15": 824,
+          "20": 531,
+          "25": 319,
+          "30": 157,
+          "35": 65,
+          "40": 22
+        }
+      },
+      "HARD": {
+        "total_stints": 1233,
+        "median_max_age": 25.0,
+        "p90_max_age": 41.0,
+        "max_age": 78,
+        "stints_reaching": {
+          "5": 1212,
+          "10": 1165,
+          "15": 1086,
+          "20": 879,
+          "25": 659,
+          "30": 435,
+          "35": 270,
+          "40": 160
+        }
+      }
+    }
+  },
+  "fastf1_parity": {
+    "fastf1_2023_2025_total_races": 70,
+    "openf1_2023_2025_total_races": 70,
+    "fastf1_2023_2025_dry_races": 62,
+    "openf1_2023_2025_dry_races": 62,
+    "fastf1_2023_2025_raw_dry_laps": 68858,
+    "openf1_2023_2025_raw_dry_laps": 68508,
+    "fastf1_2023_2025_clean_gap15": 38949,
+    "openf1_2023_2025_clean_gap15": 38334
+  },
+  "compound_counts_relative": {
+    "HARD": 21355,
+    "MEDIUM": 13399,
+    "SOFT": 3580
+  },
+  "compound_counts_absolute": {
+    "C1": 4005,
+    "C2": 7606,
+    "C3": 16129,
+    "C4": 9101,
+    "C5": 1475,
+    "C6": 18
+  },
+  "compound_counts_season": {
+    "2023_C1": 1447,
+    "2023_C2": 2537,
+    "2023_C3": 5289,
+    "2023_C4": 2489,
+    "2023_C5": 43,
+    "2024_C1": 1881,
+    "2024_C2": 2627,
+    "2024_C3": 6746,
+    "2024_C4": 2445,
+    "2024_C5": 137,
+    "2025_C1": 677,
+    "2025_C2": 2442,
+    "2025_C3": 4094,
+    "2025_C4": 4167,
+    "2025_C5": 1295,
+    "2025_C6": 18
+  },
+  "circuit_compound_total_cells": 72,
+  "circuit_compound_lt10_stints": 16,
+  "circuit_compound_zero_stints": 2,
+  "pit_loss_overall_median_sec": 22.418000000000006,
+  "pit_loss_n_obs": 1437
+}

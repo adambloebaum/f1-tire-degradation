@@ -1,0 +1,25 @@
+Circuit,TyreStress,AsphaltAbrasion,AsphaltGrip,TrackEvolution,CircuitType,CombinedSeverity
+Bahrain,3,5,3,3,Permanent,8
+Saudi Arabia,3,2,4,4,Street,5
+Australia,3,2,4,5,Semi-Permanent,5
+Japan,5,4,4,3,Permanent,9
+China,4,4,3,4,Permanent,8
+Miami,3,2,4,5,Street,5
+Emilia Romagna,2,2,3,3,Permanent,4
+Monaco,1,1,2,5,Street,2
+Canada,3,2,2,4,Semi-Permanent,5
+Spain,5,5,4,3,Permanent,10
+Austria,2,3,3,4,Permanent,5
+Great Britain,5,4,4,2,Permanent,9
+Hungary,3,3,3,4,Permanent,6
+Belgium,5,3,3,3,Permanent,8
+Netherlands,5,3,4,3,Permanent,8
+Italy,3,2,3,4,Permanent,5
+Azerbaijan,3,1,2,4,Street,4
+Singapore,3,3,2,5,Street,6
+United States,4,3,3,4,Permanent,7
+Mexico City,2,2,2,5,Permanent,4
+Sao Paulo,3,3,3,4,Permanent,6
+Las Vegas,3,2,1,5,Street,5
+Qatar,5,2,4,4,Permanent,7
+Abu Dhabi,3,3,3,4,Permanent,6

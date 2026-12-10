@@ -1,0 +1,95 @@
+Year,Circuit,HardC,MediumC,SoftC,HardNum,MedNum,SoftNum,NonConsecutive
+2023,Bahrain,C1,C2,C3,1,2,3,False
+2023,Saudi Arabia,C2,C3,C4,2,3,4,False
+2023,Australia,C2,C3,C4,2,3,4,False
+2023,Azerbaijan,C3,C4,C5,3,4,5,False
+2023,Miami,C2,C3,C4,2,3,4,False
+2023,Monaco,C3,C4,C5,3,4,5,False
+2023,Spain,C1,C2,C3,1,2,3,False
+2023,Canada,C3,C4,C5,3,4,5,False
+2023,Austria,C3,C4,C5,3,4,5,False
+2023,Great Britain,C1,C2,C3,1,2,3,False
+2023,Hungary,C3,C4,C5,3,4,5,False
+2023,Belgium,C2,C3,C4,2,3,4,False
+2023,Netherlands,C1,C2,C3,1,2,3,False
+2023,Italy,C3,C4,C5,3,4,5,False
+2023,Singapore,C3,C4,C5,3,4,5,False
+2023,Japan,C1,C2,C3,1,2,3,False
+2023,Qatar,C1,C2,C3,1,2,3,False
+2023,United States,C2,C3,C4,2,3,4,False
+2023,Mexico City,C3,C4,C5,3,4,5,False
+2023,Sao Paulo,C2,C3,C4,2,3,4,False
+2023,Las Vegas,C3,C4,C5,3,4,5,False
+2023,Abu Dhabi,C3,C4,C5,3,4,5,False
+2024,Bahrain,C1,C2,C3,1,2,3,False
+2024,Saudi Arabia,C2,C3,C4,2,3,4,False
+2024,Australia,C3,C4,C5,3,4,5,False
+2024,Japan,C1,C2,C3,1,2,3,False
+2024,China,C2,C3,C4,2,3,4,False
+2024,Miami,C2,C3,C4,2,3,4,False
+2024,Emilia Romagna,C3,C4,C5,3,4,5,False
+2024,Monaco,C3,C4,C5,3,4,5,False
+2024,Canada,C3,C4,C5,3,4,5,False
+2024,Spain,C1,C2,C3,1,2,3,False
+2024,Austria,C3,C4,C5,3,4,5,False
+2024,Great Britain,C1,C2,C3,1,2,3,False
+2024,Hungary,C3,C4,C5,3,4,5,False
+2024,Belgium,C2,C3,C4,2,3,4,False
+2024,Netherlands,C1,C2,C3,1,2,3,False
+2024,Italy,C3,C4,C5,3,4,5,False
+2024,Azerbaijan,C3,C4,C5,3,4,5,False
+2024,Singapore,C3,C4,C5,3,4,5,False
+2024,United States,C2,C3,C4,2,3,4,False
+2024,Mexico City,C3,C4,C5,3,4,5,False
+2024,Sao Paulo,C3,C4,C5,3,4,5,False
+2024,Las Vegas,C3,C4,C5,3,4,5,False
+2024,Qatar,C1,C2,C3,1,2,3,False
+2024,Abu Dhabi,C3,C4,C5,3,4,5,False
+2025,Australia,C3,C4,C5,3,4,5,False
+2025,China,C2,C3,C4,2,3,4,False
+2025,Japan,C1,C2,C3,1,2,3,False
+2025,Bahrain,C1,C2,C3,1,2,3,False
+2025,Saudi Arabia,C2,C3,C4,2,3,4,False
+2025,Miami,C3,C4,C5,3,4,5,False
+2025,Emilia Romagna,C4,C5,C6,4,5,6,False
+2025,Monaco,C4,C5,C6,4,5,6,False
+2025,Spain,C1,C2,C3,1,2,3,False
+2025,Canada,C4,C5,C6,4,5,6,False
+2025,Austria,C3,C4,C5,3,4,5,False
+2025,Great Britain,C2,C3,C4,2,3,4,False
+2025,Belgium,C1,C3,C4,1,3,4,True
+2025,Hungary,C3,C4,C5,3,4,5,False
+2025,Netherlands,C2,C3,C4,2,3,4,False
+2025,Italy,C3,C4,C5,3,4,5,False
+2025,Azerbaijan,C4,C5,C6,4,5,6,False
+2025,Singapore,C3,C4,C5,3,4,5,False
+2025,United States,C1,C3,C4,1,3,4,True
+2025,Mexico City,C2,C4,C5,2,4,5,True
+2025,Sao Paulo,C2,C3,C4,2,3,4,False
+2025,Las Vegas,C3,C4,C5,3,4,5,False
+2025,Qatar,C1,C2,C3,1,2,3,False
+2025,Abu Dhabi,C3,C4,C5,3,4,5,False
+2026,Australia,C3,C4,C5,3,4,5,False
+2026,China,C2,C3,C4,2,3,4,False
+2026,Japan,C1,C2,C3,1,2,3,False
+2026,Bahrain,C1,C2,C3,1,2,3,False
+2026,Saudi Arabia,C2,C3,C4,2,3,4,False
+2026,Miami,C3,C4,C5,3,4,5,False
+2026,Canada,C3,C4,C5,3,4,5,False
+2026,Monaco,C3,C4,C5,3,4,5,False
+2026,Spain,C2,C3,C4,2,3,4,False
+2026,Austria,C3,C4,C5,3,4,5,False
+2026,Great Britain,C1,C2,C3,1,2,3,False
+2026,Belgium,C2,C3,C4,2,3,4,False
+2026,Hungary,C3,C4,C5,3,4,5,False
+2026,Netherlands,C2,C3,C4,2,3,4,False
+2026,Italy,C3,C4,C5,3,4,5,False
+2026,Madrid,C2,C3,C4,2,3,4,False
+2026,Azerbaijan,C3,C4,C5,3,4,5,False
+2026,Singapore,C3,C4,C5,3,4,5,False
+2026,United States,C2,C3,C4,2,3,4,False
+2026,Mexico City,C3,C4,C5,3,4,5,False
+2026,Sao Paulo,C3,C4,C5,3,4,5,False
+2026,Las Vegas,C3,C4,C5,3,4,5,False
+2026,Qatar,C1,C2,C3,1,2,3,False
+2026,Abu Dhabi,C3,C4,C5,3,4,5,False
