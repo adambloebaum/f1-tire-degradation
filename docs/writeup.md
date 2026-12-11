@@ -86,15 +86,15 @@ We compare eight PyMC models on identical clean-lap data (`n = 38,334`):
 | Model | Degradation curve | Likelihood | $\text{ELPD}_{\text{LOO}}$ | $\Delta\text{ELPD}$ vs. `B1` | $p_{\text{LOO}}$ | Pareto $k > 0.7$ |
 |---|---|---|---:|---:|---:|---:|
 | **`B1-nested-t` (primary)** | **Linear + circuit $u_{ck}$ + race $s_{cr}$** | **Student-$t$** | **$-24,619.1$** | **$+9,667.6$** | $1,817.3$ | 17 |
-| `B1-t` | Linear + circuit $u_{ck}$ | Student-$t$ | $-25,898.1$ | $+8,388.6$ | $1,671.7$ | 5 |
-| `B6` (GP) | Matérn-5/2 GP over age 0–45 | Normal | $-34,176.6$ | $+110.1$ | $1,426.8$ | 18 |
+| `B1-t` | Linear + circuit $u_{ck}$ | Student-$t$ | $-25,899.6$ | $+8,387.2$ | $1,675.0$ | 2 |
 | `B5` (P-spline) | Orthonormal cubic B-spline | Normal | $-34,177.7$ | $+109.0$ | $1,425.4$ | 30 |
+| `B6` (GP) | Orthogonalized Matérn-5/2 GP over age 0–45 | Normal | $-34,212.1$ | $+74.6$ | $1,423.3$ | 26 |
 | `B3` (Cliff) | Smooth softplus piecewise hinge | Normal | $-34,230.5$ | $+56.2$ | $1,406.1$ | 23 |
 | `B4` (Quadratic) | Linear + quadratic age | Normal | $-34,243.5$ | $+43.2$ | $1,404.0$ | 19 |
 | `B1` (Normal) | Linear + circuit $u_{ck}$ | Normal | $-34,286.7$ | $0.0$ | $1,400.9$ | 18 |
-| `B2` (Season-C) | Linear on season-specific `2023_C1..2025_C6` | Normal | $-34,512.6$ | $-225.9$ | $1,398.8$ | 33 |
+| `B2` (Season-C) | Linear on season-specific `2023_C1..2025_C6` | Normal | $-34,514.0$ | $-227.2$ | $1,401.3$ | 32 |
 
-The ablation makes the modeling priority unmistakable: nonlinear age curves (`B3`–`B6`) gain roughly $+43$ to $+110$ LOO points, whereas fixing the **error distribution** (Student-$t$, $+8,389$) and **hierarchical race-weekend slope variance** ($+1,279$) deliver nearly two orders of magnitude more predictive lift. In-sample 90% posterior predictive coverage moves from $93.2\%$ (Normal `B1`, residual kurtosis $11.58$) to **$90.1\%$** (`B1-nested-t`, $\nu = 2.12, \sigma_\varepsilon = 0.270\text{ s}$, MAE $0.349\text{ s}$ vs. $0.374\text{ s}$).
+All eight models sample with zero HMC divergences in PyMC 6.4 (`nutpie`), with $\max\hat{R} \le 1.02$ across the five core parametric models (`B1-nested-t`, `B1-t`, `B1`, `B3`, `B4`) and $1.04$–$1.05$ on the three higher-dimensional companion checks (`B2`, `B5`, `B6`). Nonlinear age curves (`B3`–`B6`) gain $+43$ to $+109$ LOO points, whereas switching to a Student-$t$ likelihood ($+8,387$) and adding nested race-weekend slope variance ($+1,280$) deliver nearly two orders of magnitude more fit improvement. In-sample 90% posterior predictive coverage moves from $93.2\%$ (Normal `B1`, residual kurtosis $11.58$) to **$90.1\%$** (`B1-nested-t`, $\nu = 2.12, \sigma_\varepsilon = 0.270\text{ s}$, MAE $0.349\text{ s}$ vs. $0.374\text{ s}$).
 
 ---
 
@@ -113,8 +113,8 @@ Under `B1-nested-t`, global relative compound slopes strictly follow physics ($P
 Three subtleties stand out:
 
 1. **Weekend volatility vs. persistent track hardness.** For Medium and Hard tires, persistent circuit differences ($\tau_c \approx 0.022$–$0.026$) and race-to-race weekend drift ($\tau_{\text{race}} \approx 0.020$–$0.023$) split variance roughly 50/50. For Soft tires, weekend-to-weekend volatility ($\tau_{\text{race}} = 0.0452$) is 2.5× larger than the persistent circuit effect ($\tau_c = 0.0178$), reflecting how sensitive Soft tires are to race-day graining, setup, and management.
-2. **Track-matching inversion on C1–C5.** Unpooled regressions on physical `C1`–`C5` labels look inverted because Pirelli brings `C1`/`C2` to high-abrasion circuits (Bahrain, Suzuka, Spain) and `C4`/`C5` to low-wear street tracks (Monaco, Vegas, Jeddah). Once circuit random effects are included (`B2`), monotonic ordering returns inside every season — for example, 2024 `C1..C5`: $+0.0348, +0.0416, +0.0589, +0.0656, +0.0668$ s/lap, and 2025 `C1..C5`: $+0.0233, +0.0363, +0.0531, +0.0517, +0.0546$ s/lap (with 2025's ultra-soft `C6` at $+0.2337$ s/lap on 18 clean laps).
-3. **Temperature pseudoreplication.** In `B1` (no race-level slope variance), Medium and Hard temperature effects appear hyper-precise ($\gamma_M = +0.0077, \gamma_H = +0.0079$, $P>0 = 1.000$) because 38,334 laps are treated as independent observations of 62 race-mean temperatures. Once `B1-nested-t` adds $\tau_{\text{race}}$, the signs remain consistent — warmer tracks accelerate Medium/Hard wear ($+0.0042/+0.0060$ s/lap per $+10^\circ\text{C}$, $P>0 = 0.80/0.91$) while cooler tracks worsen Soft graining ($-0.0148$, $P<0 = 0.94$) — but the posterior intervals widen honestly to the 62-race effective sample size.
+2. **Track-matching inversion on C1–C5.** Unpooled regressions on physical `C1`–`C5` labels look inverted because Pirelli brings `C1`/`C2` to high-energy or abrasive circuits (Bahrain, Spain, Japan, Great Britain, Qatar) and `C4`/`C5` to low-wear street tracks (Monaco, Vegas, Jeddah). Once circuit random effects are included (`B2`), monotonic ordering returns in 2024 (`C1..C5`: $+0.0349, +0.0415, +0.0589, +0.0656, +0.0666$ s/lap) and near-monotonic ordering returns in 2025 (`C1..C5`: $+0.0231, +0.0361, +0.0532, +0.0517, +0.0546$ s/lap, with `C4` slightly below `C3`, and every `C1`–`C5` compound $0.005$ to $0.014$ s/lap lower than in 2024), while the 2025-only ultra-soft `C6` degrades at $+0.2309$ s/lap on 18 clean laps.
+3. **Temperature pseudoreplication.** In `B1` (no race-level slope variance), Medium and Hard temperature effects appear hyper-precise ($\gamma_M = +0.0077, \gamma_H = +0.0079$, $P>0 = 1.000$) because 38,334 laps are treated as independent observations of 62 race-mean temperatures. Once `B1-nested-t` adds $\tau_{\text{race}}$, the signs remain consistent (warmer tracks accelerate Medium/Hard wear at $+0.0042/+0.0060$ s/lap per $+10^\circ\text{C}$, $P>0 = 0.80/0.91$, while cooler tracks likely drive Soft graining at $-0.0148$, $P<0 = 0.94$), and the posterior intervals widen to reflect the 62-race effective sample size.
 
 <p align="center">
   <img src="docs/images/fig2_posteriors_h1_h2.png" alt="Season C-compound slopes and track temperature effects" width="840"/>
@@ -128,7 +128,7 @@ All four nonlinear models (`B3` piecewise hinge, `B4` quadratic, `B5` P-spline, 
   <img src="docs/images/fig1_degradation_curves.png" alt="Linear vs nonlinear Bayesian degradation curves and stint support" width="840"/>
 </p>
 
-This is classic **informative right-censoring (survivorship bias)** rather than proof that physical cliffs do not exist: race engineers pit cars *before* catastrophic thermal failure occurs, so the minority of stints surviving past 25–30 laps disproportionately belong to low-wear setups, cooler conditions, and conservative tire management.
+Flattening at high tire age likely reflects **informative right-censoring (survivorship bias)** rather than the absence of physical cliffs: race engineers pit cars *before* catastrophic thermal failure occurs, so the minority of stints surviving past 25–30 laps disproportionately belong to low-wear setups, cooler conditions, and conservative tire management.
 
 ### Fuel burn vs. track evolution sensitivity
 
@@ -150,7 +150,7 @@ Clustering the 24 circuits on their posterior shifts $(u_{\text{SOFT}, k}, u_{\t
 | Tyre Stress | $+0.314$ ($0.1345$) | $+0.271$ ($0.2006$) |
 | Asphalt Grip | $+0.064$ ($0.7669$) | $+0.099$ ($0.6468$) |
 
-Asphalt Abrasion is the strongest physical correlate of realized per-lap degradation, whereas Tyre Stress alone correlates weakly because Pirelli already neutralizes high-lateral-load circuits (Silverstone, Qatar, Spain) by nominating harder `C1`–`C3` allocations.
+Asphalt Abrasion is the strongest physical correlate of realized per-lap degradation, whereas Tyre Stress alone correlates weakly, likely because Pirelli already neutralizes high-energy circuits (Great Britain, Qatar, Spain) by nominating harder `C1`–`C3` allocations.
 
 <p align="center">
   <img src="docs/images/fig3_circuit_effects_h4.png" alt="Circuit random effects and comparison to Pirelli severity ratings" width="840"/>
@@ -200,7 +200,7 @@ This solves two failure modes of the Gaussian baseline (`B1`):
 </p>
 
 Two takeaways from the benchmark:
-- **Structural generalization wins under regime shift.** Inside the 2023–2025 regulation window, LightGBM and `B1-nested-t` are statistically tied on paired race-level tests (Wilcoxon `p = 0.31` by-race, `p = 0.33` unseen-circuit). When 2026 introduces new aerodynamics and a brand-new circuit (Madrid), `B1-nested-t` pulls ahead overall (`1.006 s` vs. `1.041 s` RMSE; `0.636 s` vs. `0.674 s` MAE) and beats LightGBM by **$-0.535\text{ s}$ RMSE ($-31.5\%$)** at Madrid.
+- **Structural generalization helps under regime shift.** Inside the 2023–2025 regulation window, LightGBM and `B1-nested-t` are statistically tied on paired race-level tests (Wilcoxon `p = 0.31` by-race, `p = 0.33` unseen-circuit). On unseen-circuit CV, `B1-nested-t` improves MAE (`0.620 s` vs. `0.673 s` for `B1` and `0.660 s` for LMM) and median per-race RMSE, though overall RMSE (`0.966 s`) trails `B1` (`0.952 s`) and LMM (`0.928 s`) because of 2025 Monaco (`3.87 s` vs. `2.79 s`, where FIA's mandatory two-stop rule prompted tactical backing up). When 2026 introduces new aerodynamics and the new Madrid circuit, `B1-nested-t` achieves lower overall RMSE (`1.006 s` vs. `1.041 s`) and MAE (`0.636 s` vs. `0.674 s`) than LightGBM (though LightGBM keeps a narrow edge on median per-race RMSE, `1.002` vs. `1.019 s`, Wilcoxon `p = 0.76`) and reduces Madrid RMSE by **$-0.535\text{ s}$ ($-31.5\%$)**.
 - **Why out-of-sample 90% PPI coverage sits near 77–78% despite 90.1% in-sample PPC coverage.** `B1-nested-t` narrows 90% predictive intervals by 25% compared to Normal `B1` ($1.67\text{ s}$ vs. $2.23\text{ s}$), but because each driver gets a single intercept $b_{i,r}$ across the entire race, any unmodeled **stint-to-stint pace shift** (engine mode changes, lift-and-coast fuel saving, fresh-set balance differences) shows up as extra variance when extrapolating from Stints 1–2 into Stint 3. Adding a stint-level random intercept $b_{i,r,s}$ is the natural next extension for calibrated final-stint intervals.
 
 ---

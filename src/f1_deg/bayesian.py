@@ -222,7 +222,7 @@ def fit_b1t_student_t_relative(d: dict, seed: int = DEFAULT_SEED):
         nu = pm.Gamma("nu", alpha=2.0, beta=0.2)
         pm.StudentT("y_obs", nu=nu, mu=mu, sigma=sigma_eps, observed=d["y_cent"])
 
-    return sample_model(model, draws=800, tune=1000, chains=4, seed=seed)
+    return sample_model(model, draws=1000, tune=1500, chains=4, seed=seed)
 
 
 def fit_b1_nested_student_t(d: dict, seed: int = DEFAULT_SEED):
@@ -315,7 +315,7 @@ def fit_b2_linear_season_c(d: dict, seed: int = DEFAULT_SEED):
         sigma_eps = pm.HalfNormal("sigma_eps", sigma=1.0)
         pm.Normal("y_obs", mu=mu, sigma=sigma_eps, observed=d["y_cent"])
 
-    return sample_model(model, draws=800, tune=1000, chains=4, seed=seed)
+    return sample_model(model, draws=1000, tune=1500, chains=4, seed=seed)
 
 
 def fit_b3_piecewise_cliff(d: dict, seed: int = DEFAULT_SEED):
@@ -419,6 +419,13 @@ def fit_b6_gp_age_grid(d: dict, seed: int = DEFAULT_SEED):
         eigvals, eigvecs = np.linalg.eigh(K_base)
         top = np.argsort(eigvals)[::-1][:10]
         Phi = eigvecs[:, top] * np.sqrt(np.maximum(eigvals[top], 1e-10))[None, :]
+        # Anchor at age=0, project out linear age, and drop rank-deficient mode via SVD
+        Phi = Phi - Phi[0:1, :]
+        proj = (age_grid @ Phi) / (age_grid @ age_grid)
+        Phi_nl = Phi - np.outer(age_grid, proj)
+        U_nl, S_nl, _ = np.linalg.svd(Phi_nl, full_matrices=False)
+        keep_nl = S_nl > 1e-4 * S_nl[0]
+        Phi = U_nl[:, keep_nl] * S_nl[keep_nl][None, :]
         Phi = Phi - Phi[0:1, :]
 
         amp_gp = pm.HalfNormal("amp_gp", sigma=0.35, shape=n_c)
@@ -432,7 +439,7 @@ def fit_b6_gp_age_grid(d: dict, seed: int = DEFAULT_SEED):
         sigma_eps = pm.HalfNormal("sigma_eps", sigma=1.0)
         pm.Normal("y_obs", mu=mu, sigma=sigma_eps, observed=d["y_cent"])
 
-    return sample_model(model, draws=800, tune=1000, chains=4, seed=seed)
+    return sample_model(model, draws=1000, tune=1500, chains=4, target_accept=0.92, seed=seed)
 
 
 def interval_summary(arr: np.ndarray) -> dict:
