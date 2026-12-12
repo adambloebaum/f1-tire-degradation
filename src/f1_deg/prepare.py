@@ -13,7 +13,7 @@ from f1_deg.paths import RESULTS_DIR as RES_DIR
 COMPOUND_ORDER = ["SOFT", "MEDIUM", "HARD"]
 
 
-def apply_funnel(df: pd.DataFrame, label: str) -> tuple[pd.DataFrame, dict]:
+def apply_funnel(df: pd.DataFrame, label: str, *, forecast: bool = False) -> tuple[pd.DataFrame, dict]:
     """Run the sequential clean-lap filtering funnel and return retained pre-traffic laps plus funnel counts."""
     funnel = {
         "split": label,
@@ -39,18 +39,22 @@ def apply_funnel(df: pd.DataFrame, label: str) -> tuple[pd.DataFrame, dict]:
     d = d[(d["LapNumber"] > 1) & (~d["IsPitInLap"]) & (~d["IsPitOutLap"])].copy()
     funnel["after_lap1_and_pits"] = len(d)
 
-    # Exclude SC / VSC / Red Flag / Track Yellow laps
-    d = d[~d["IsNeutralized"]].copy()
+    # Forecasts apply race-control decisions at their announcement times in evaluate.py.
+    if not forecast:
+        d = d[~d["IsNeutralized"]].copy()
     funnel["after_neutralized"] = len(d)
 
     # Exclude deleted laps and laps missing sector splits
-    d = d[(~d["Deleted"]) & (d["HasAllSectors"])].copy()
+    d = d[d["HasAllSectors"]].copy()
+    if not forecast:
+        d = d[~d["Deleted"]].copy()
     funnel["after_deleted_and_sectors"] = len(d)
 
     # Exclude gross slow outlier laps (> 107% of race median green-flag lap time; catches spins, lockups, mechanical issues)
-    race_med = d.groupby("RaceId")["LapTimeSec"].transform("median")
-    d = d[(d["LapTimeSec"] >= 0.90 * race_med) & (d["LapTimeSec"] <= 1.07 * race_med)].copy()
-    funnel["after_107pct_outlier"] = len(d)
+    if not forecast:
+        race_med = d.groupby("RaceId")["LapTimeSec"].transform("median")
+        d = d[(d["LapTimeSec"] >= 0.90 * race_med) & (d["LapTimeSec"] <= 1.07 * race_med)].copy()
+        funnel["after_107pct_outlier"] = len(d)
 
     # Traffic gap flags (NaN means P1 on that lap -> clear air)
     gap = d["GapToAheadSec"].fillna(99.0)
@@ -65,13 +69,7 @@ def apply_funnel(df: pd.DataFrame, label: str) -> tuple[pd.DataFrame, dict]:
     return d, funnel
 
 
-def attach_pirelli_and_features(
-    df: pd.DataFrame,
-    noms: pd.DataFrame,
-    ratings: pd.DataFrame,
-    ref_temp: float,
-) -> pd.DataFrame:
-    """Merge Pirelli C-compound nominations, circuit ratings, and derived modeling columns."""
+def add_compounds(df: pd.DataFrame, noms: pd.DataFrame) -> pd.DataFrame:
     out = df.merge(
         noms[["Year", "Circuit", "HardC", "MediumC", "SoftC", "NonConsecutive"]],
         on=["Year", "Circuit"],
@@ -94,6 +92,47 @@ def attach_pirelli_and_features(
     out["AbsCompoundNum"] = out["AbsCompound"].str.slice(1).astype(int)
     out["SeasonCompound"] = out["Year"].astype(str) + "_" + out["AbsCompound"]
 
+    return out
+
+
+def build_forecast_history(raw: pd.DataFrame, noms: pd.DataFrame) -> pd.DataFrame:
+    """Retain observed laps before the full-race outlier cut and any weather imputation."""
+    if not {"LapStartTS", "LapEndTS", "TrackTempAsOf", "ExcludedAtTS"}.issubset(raw):
+        raise ValueError("Refresh lap timestamps with f1-deg fetch before preparing forecasts.")
+    # Include the pit-out lap when locating the start, even though it cannot inform pace.
+    keys = ["RaceId", "Driver", "Stint"]
+    starts = raw.sort_values("LapNumber").drop_duplicates(keys)[keys + ["LapStartTS"]]
+    starts = starts.rename(columns={"LapStartTS": "StintStartTS"})
+    history, _ = apply_funnel(raw, "forecast", forecast=True)
+    history = add_compounds(history, noms).merge(starts, on=keys, validate="many_to_one")
+    return history[
+        keys
+        + [
+            "StintStartTS",
+            "LapStartTS",
+            "LapEndTS",
+            "TrackTempAsOf",
+            "ExcludedAtTS",
+            "NoTraffic_15",
+            "Circuit",
+            "Compound",
+            "AbsCompoundNum",
+            "FreshTyre",
+            "TyreLife",
+            "LapNumber",
+            "LapTimeSec",
+        ]
+    ]
+
+
+def attach_pirelli_and_features(
+    df: pd.DataFrame,
+    noms: pd.DataFrame,
+    ratings: pd.DataFrame,
+    ref_temp: float,
+) -> pd.DataFrame:
+    """Merge Pirelli C-compound nominations, circuit ratings, and derived modeling columns."""
+    out = add_compounds(df, noms)
     # Merge circuit ratings (Madrid in 2026 OOD is new, so left join is clean)
     out = out.merge(ratings, on="Circuit", how="left")
 
@@ -220,6 +259,10 @@ def main() -> None:
     pits = pd.read_csv(RAW_DIR / "pit_losses_2023_2026.csv")
     noms = pd.read_csv(DATA_DIR / "pirelli_nominations_2023_2026.csv")
     ratings = pd.read_csv(DATA_DIR / "pirelli_circuit_ratings.csv")
+
+    history = build_forecast_history(raw, noms)
+    history.to_parquet(DATA_DIR / "forecast_laps.parquet", compression="zstd", index=False)
+    raw = raw.drop(columns=["LapStartTS", "LapEndTS", "TrackTempAsOf", "ExcludedAtTS"])
 
     raw_train = raw[raw["Year"].isin([2023, 2024, 2025])].copy()
     raw_ood = raw[raw["Year"] == 2026].copy()

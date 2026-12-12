@@ -162,7 +162,13 @@ Asphalt Abrasion is the strongest physical correlate of realized per-lap degrada
 
 ### Forecasting protocol
 
-For every held-out race, each model observes all clean laps from earlier stints (Stints $1\dots S-1$) and forecasts every driver's clean **final stint** (Stint $S$) without peeking at final-stint lap times.
+Each driver gets a separate forecast at the start of their final stint, including the pit-out lap. All six models see the same observations from across the field. A lap must finish strictly before that driver's cutoff. A teammate or rival can contribute completed laps even if they pit later or never qualify for scoring.
+
+The [forecast history](../data/forecast_laps.parquet) retains lap timestamps before the full-race outlier filter. At each cutoff we remove laps affected by flags or deletions already announced, recompute the 90–107% pace window from completed laps, and require a gap over 1.5 seconds. Track temperature comes from the most recent reading at or before each observed lap's start. We center temperatures on the observed race history and carry the last available value forward. Training folds supply the reference temperature and a median race distance by circuit, with the overall training median for unseen tracks. This avoids using the feed's eventual maximum lap number.
+
+The forecast assumes the tire choice and starting tire age are known. We project 100 laps from the stint start with a separate random stream per driver and session. We score only the laps that subsequently meet the clean-lap criteria. Dry-race selection, the final-stint label and the minimum of three clean laps on each side of the stop define the retrospective scoring sample. We require three qualifying drivers per race, a known stint start and at least three usable prior laps for the driver receiving a forecast. This evaluates pace conditional on a stop, without predicting whether the driver will stop again.
+
+The [earlier retrospective evaluation](../results/retrospective_evaluation.json) pools all drivers' earlier stints and uses observed weather across the race. Its scores describe reconstruction with later information. The tables below report the [time-limited forecasts](../results/evaluation_and_simulator.json).
 
 For `B1-nested-t`, we update an online race state vector $w = [b_0, \dots, b_{D-1}, \phi_{r^*}, v_{S, r^*}, v_{M, r^*}, v_{H, r^*}]^\top$ using a 5-step **Student-$t$ scale-mixture IRLS Laplace approximation** (`online_student_t_irls` in `src/f1_deg/evaluate.py`):
 
@@ -172,36 +178,38 @@ $$
 \hat{w} = \Sigma_w \left(P_0 m_0 + Z_{\text{ctx}}^\top \Lambda \tilde{y}_{\text{ctx}}\right)
 $$
 
-This solves two failure modes of the Gaussian baseline (`B1`):
+The online update changes two parts of the Gaussian baseline (`B1`).
+
 1. Outlier laps in Stint 1 (unflagged lockups, local lifts, Monaco/Spa traffic anomalies) receive tiny IRLS weights $\lambda_j \ll 1$ instead of skewing $\hat{\phi}_{r^*}$.
-2. Race-weekend degradation shifts $v_{c, r^*}$ (and, for unseen circuits like Madrid 2026, the total shift $u_{c,k^*} + v_{c,r^*} \sim \mathcal{N}(0, \tau_c^2 + \tau_{\text{race}, c}^2)$) update directly from Stint 1–2 laps while retaining full prior uncertainty on compounds not yet run in that race.
+2. Race-weekend degradation shifts $v_{c, r^*}$ (and, for unseen circuits like Madrid 2026, the total shift $u_{c,k^*} + v_{c,r^*} \sim \mathcal{N}(0, \tau_c^2 + \tau_{\text{race}, c}^2)$) update directly from available laps while retaining full prior uncertainty on compounds not yet run in that race.
 
 ### Benchmark results across all three test regimes
 
 | Regime | Metric | Stint-Mean | Lap-Only | LMM | LightGBM | Bayes (`B1` Normal) | **Bayes (`B1-nested-t`)** |
 |---|---|---:|---:|---:|---:|---:|---:|
-| **By-Race CV** | RMSE (s) | 1.630 | 1.190 | 1.031 | **0.801** | 0.995 | 0.946 |
-| (61 races, 16,164 laps) | Median race RMSE (s) | 1.619 | 1.018 | 0.857 | **0.724** | 0.846 | 0.736 |
-| | MAE (s) | 1.476 | 0.957 | 0.754 | **0.588** | 0.716 | 0.601 |
-| | 90% PPI cov. (width) | — | — | — | — | 79.5% (2.23 s) | 78.3% (1.67 s) |
-| **Unseen-Circuit CV** | RMSE (s) | 1.630 | 1.190 | 0.928 | **0.818** | 0.952 | 0.966 |
-| (61 races, 16,164 laps) | Median race RMSE (s) | 1.619 | 1.018 | 0.776 | **0.727** | 0.789 | 0.747 |
-| | MAE (s) | 1.476 | 0.957 | 0.660 | **0.603** | 0.673 | 0.620 |
-| | 90% PPI cov. (width) | — | — | — | — | 91.2% (3.20 s) | 76.7% (1.67 s) |
-| **2026 OOD (New Regs)** | RMSE (s) | 1.603 | 1.218 | 1.119 | 1.041 | 1.109 | **1.006** |
-| (20 races, 4,755 laps) | Median race RMSE (s) | 1.598 | 1.187 | 1.072 | **1.002** | 1.062 | 1.019 |
-| | MAE (s) | 1.431 | 0.981 | 0.770 | 0.674 | 0.767 | **0.636** |
-| | 90% PPI cov. (width) | — | — | — | — | 77.3% (2.12 s) | 76.9% (1.67 s) |
-| **Madrid 2026 (New Track)** | RMSE (s) | 2.357 | 1.296 | 1.461 | 1.701 | 1.562 | **1.165** |
-| (1 race, 278 laps) | MAE (s) | 2.135 | 1.017 | 1.126 | 1.402 | 1.181 | **0.853** |
+| **By-race CV** | RMSE (s) | 1.625 | 1.395 | 1.192 | **0.805** | 1.136 | 1.167 |
+| (61 races, 16,156 laps) | Median race RMSE (s) | 1.619 | 0.984 | 0.863 | **0.729** | 0.899 | 0.839 |
+|  | MAE (s) | 1.472 | 0.965 | 0.796 | **0.590** | 0.774 | 0.692 |
+|  | 90% coverage (width) | — | — | — | — | 78.6% (2.26 s) | 74.3% (1.74 s) |
+| **Unseen-circuit CV** | RMSE (s) | 1.625 | 1.395 | 1.152 | **0.860** | 1.116 | 1.201 |
+| (61 races, 16,156 laps) | Median race RMSE (s) | 1.619 | 0.984 | 0.850 | **0.781** | 0.839 | 0.870 |
+|  | MAE (s) | 1.472 | 0.965 | 0.759 | **0.635** | 0.750 | 0.725 |
+|  | 90% coverage (width) | — | — | — | — | 89.0% (3.24 s) | 71.8% (1.74 s) |
+| **2026 holdout** | RMSE (s) | 1.609 | 1.241 | 1.244 | **1.037** | 1.217 | 1.084 |
+| (20 races, 4,755 laps) | Median race RMSE (s) | 1.598 | 1.156 | 1.093 | **0.968** | 1.076 | 1.026 |
+|  | MAE (s) | 1.439 | 0.954 | 0.864 | **0.683** | 0.853 | 0.721 |
+|  | 90% coverage (width) | — | — | — | — | 73.2% (2.18 s) | 73.0% (1.71 s) |
+| **Madrid 2026** | RMSE (s) | 2.357 | 1.490 | 1.901 | 1.718 | 1.975 | **1.253** |
+| (278 laps) | MAE (s) | 2.135 | 1.119 | 1.557 | 1.412 | 1.603 | **0.897** |
 
 <p align="center">
-  <img src="docs/images/fig5_predictive_eval.png" alt="Out-of-sample RMSE and 90% PPI coverage across test regimes" width="840"/>
+  <img src="images/fig5_predictive_eval.png" alt="Out-of-sample RMSE and 90% PPI coverage across test regimes" width="840"/>
 </p>
 
-Two takeaways from the benchmark:
-- **Structural generalization helps under regime shift.** Inside the 2023–2025 regulation window, LightGBM and `B1-nested-t` are statistically tied on paired race-level tests (Wilcoxon `p = 0.31` by-race, `p = 0.33` unseen-circuit). On unseen-circuit CV, `B1-nested-t` improves MAE (`0.620 s` vs. `0.673 s` for `B1` and `0.660 s` for LMM) and median per-race RMSE, though overall RMSE (`0.966 s`) trails `B1` (`0.952 s`) and LMM (`0.928 s`) because of 2025 Monaco (`3.87 s` vs. `2.79 s`, where FIA's mandatory two-stop rule prompted tactical backing up). When 2026 introduces new aerodynamics and the new Madrid circuit, `B1-nested-t` achieves lower overall RMSE (`1.006 s` vs. `1.041 s`) and MAE (`0.636 s` vs. `0.674 s`) than LightGBM (though LightGBM keeps a narrow edge on median per-race RMSE, `1.002` vs. `1.019 s`, Wilcoxon `p = 0.76`) and reduces Madrid RMSE by **$-0.535\text{ s}$ ($-31.5\%$)**.
-- **Why out-of-sample 90% PPI coverage sits near 77–78% despite 90.1% in-sample PPC coverage.** `B1-nested-t` narrows 90% predictive intervals by 25% compared to Normal `B1` ($1.67\text{ s}$ vs. $2.23\text{ s}$), but because each driver gets a single intercept $b_{i,r}$ across the entire race, any unmodeled **stint-to-stint pace shift** (engine mode changes, lift-and-coast fuel saving, fresh-set balance differences) shows up as extra variance when extrapolating from Stints 1–2 into Stint 3. Adding a stint-level random intercept $b_{i,r,s}$ is the natural next extension for calibrated final-stint intervals.
+LightGBM achieved lower race-level RMSE than the nested Student-*t* model in 40 of 61 races in both cross-validations. The paired Wilcoxon p-values were 0.0028 by race and 0.0403 by circuit. In 2026, LightGBM led in 13 of 20 races. Its pooled RMSE advantage of 0.048 seconds per lap came with a paired p-value of 0.143. In Madrid the nested model reduced RMSE by 0.465 seconds per lap compared with LightGBM, a 27% reduction on one circuit.
+
+The nested model's nominal 90% prediction intervals covered only 71.8–74.3% of held-out laps across these evaluations. A single driver intercept per race may miss pace shifts after a stop. The forecast also carries forward observed temperature, so later weather changes can add error.
+
 
 ---
 
@@ -223,7 +231,7 @@ The showcase quartet captures both ends of the spectrum: high-abrasion Bahrain a
 
 ## 7. Limitations & Future Work
 
-1. **Stint-level pace shifts:** Adding a driver-stint random effect $b_{i,r,s} \sim \mathcal{N}(0, \sigma_{\text{stint}}^2)$ would account for mid-race mode/fuel-management changes and bring out-of-sample final-stint 90% PPI coverage closer to the nominal $90\%$ achieved in-sample.
+1. **Stint-level pace shifts.** Adding a driver-stint random effect $b_{i,r,s} \sim \mathcal{N}(0, \sigma_{\text{stint}}^2)$ could represent mid-race mode and fuel-management changes. Its effect on forecast coverage needs evaluation at the same cutoffs.
 2. **Track position, undercut, and Safety Car dynamics:** The pit-strategy simulator optimizes clean-air race time only; real race strategists also weigh dirty-air overtaking difficulty, undercut track position, and Safety Car probability.
 3. **Right-censored cliffs:** Separating true physical late-stint cliffs from strategic pitting requires joint survival/stint-termination modeling (e.g., modeling pit-stop hazard jointly with lap time).
 4. **Fuel-burn telemetry:** Public timing feeds do not publish per-lap fuel mass or battery deployment; fuel vs. track evolution remains identified up to the physics sensitivity grid.

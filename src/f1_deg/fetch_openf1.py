@@ -79,18 +79,20 @@ def fetch_json(session: requests.Session, endpoint: str, params: dict, cache_key
     raise RuntimeError(f"Failed to fetch {endpoint} {params} after retries")
 
 
-def parse_neutralized_windows(rc: list[dict]) -> tuple[list[tuple[pd.Timestamp, pd.Timestamp]], set[int], set[tuple[int, int]]]:
-    """Extract SC/VSC/Red-Flag/Yellow time intervals, neutralized lap numbers, and deleted (driver, lap) pairs."""
+def parse_neutralized_windows(rc: list[dict]) -> tuple[
+    list[tuple[pd.Timestamp, pd.Timestamp]], dict[int, pd.Timestamp], dict[tuple[int, int], pd.Timestamp]
+]:
+    """Return flag windows and the first announcement time for lap exclusions and deletions."""
     if not rc:
-        return [], set(), set()
+        return [], {}, {}
 
     df = pd.DataFrame(rc)
     df["ts"] = pd.to_datetime(df["date"], format="ISO8601", utc=True, errors="coerce")
     df = df.sort_values("ts").reset_index(drop=True)
 
     intervals: list[tuple[pd.Timestamp, pd.Timestamp]] = []
-    neutralized_laps: set[int] = set()
-    deleted_pairs: set[tuple[int, int]] = set()
+    neutralized_laps: dict[int, pd.Timestamp] = {}
+    deleted_pairs: dict[tuple[int, int], pd.Timestamp] = {}
 
     sc_start: pd.Timestamp | None = None
     vsc_start: pd.Timestamp | None = None
@@ -108,7 +110,7 @@ def parse_neutralized_windows(rc: list[dict]) -> tuple[list[tuple[pd.Timestamp, 
         # Deleted laps from track limits
         m = DELETED_RE.search(msg)
         if m:
-            deleted_pairs.add((int(m.group(1)), int(m.group(2))))
+            deleted_pairs.setdefault((int(m.group(1)), int(m.group(2))), ts)
 
         if pd.isna(ts):
             continue
@@ -118,30 +120,30 @@ def parse_neutralized_windows(rc: list[dict]) -> tuple[list[tuple[pd.Timestamp, 
             if "VIRTUAL SAFETY CAR DEPLOYED" in msg:
                 vsc_start = ts
                 if lap_int is not None:
-                    neutralized_laps.add(lap_int)
+                    neutralized_laps.setdefault(lap_int, ts)
             elif "VIRTUAL SAFETY CAR ENDING" in msg:
                 if vsc_start is not None:
                     intervals.append((vsc_start, ts + pd.Timedelta(seconds=15)))
                     vsc_start = None
                 if lap_int is not None:
-                    neutralized_laps.add(lap_int)
+                    neutralized_laps.setdefault(lap_int, ts)
             elif "SAFETY CAR DEPLOYED" in msg:
                 sc_start = ts
                 if lap_int is not None:
-                    neutralized_laps.add(lap_int)
+                    neutralized_laps.setdefault(lap_int, ts)
             elif "SAFETY CAR IN THIS LAP" in msg:
                 if sc_start is not None:
                     intervals.append((sc_start, ts + pd.Timedelta(seconds=120)))
                     sc_start = None
                 if lap_int is not None:
-                    neutralized_laps.add(lap_int)
-                    neutralized_laps.add(lap_int + 1)
+                    neutralized_laps.setdefault(lap_int, ts)
+                    neutralized_laps.setdefault(lap_int + 1, ts)
 
         # Red Flag window
         if flag == "RED" or "RED FLAG" in msg:
             red_start = ts
             if lap_int is not None:
-                neutralized_laps.add(lap_int)
+                neutralized_laps.setdefault(lap_int, ts)
         elif flag in ("GREEN", "CLEAR") and scope == "TRACK":
             if red_start is not None:
                 intervals.append((red_start, ts + pd.Timedelta(seconds=30)))
@@ -156,7 +158,7 @@ def parse_neutralized_windows(rc: list[dict]) -> tuple[list[tuple[pd.Timestamp, 
         elif flag in ("YELLOW", "DOUBLE YELLOW") and scope == "TRACK":
             intervals.append((ts, ts + pd.Timedelta(seconds=45)))
             if lap_int is not None:
-                neutralized_laps.add(lap_int)
+                neutralized_laps.setdefault(lap_int, ts)
 
     # Close any open windows through end of race
     last_ts = df["ts"].dropna().max()
@@ -338,6 +340,15 @@ def fetch_all() -> None:
                     right_on="WeatherTS",
                     direction="nearest",
                 )
+                # Keep the historical fit unchanged. Forecasts can only see
+                # weather published by the start of the observed lap.
+                merged["TrackTempAsOf"] = pd.merge_asof(
+                    valid_ts[["LapStartTS"]],
+                    wdf[["WeatherTS", "track_temperature"]],
+                    left_on="LapStartTS",
+                    right_on="WeatherTS",
+                    direction="backward",
+                )["track_temperature"].to_numpy()
                 for c in ("track_temperature", "air_temperature", "humidity", "rainfall"):
                     na_ts[c] = np.nan
                 ldf = pd.concat([merged, na_ts], ignore_index=True)
@@ -351,12 +362,12 @@ def fetch_all() -> None:
                 )
             else:
                 mean_track_temp = mean_air_temp = rain_frac = np.nan
-                for c in ("TrackTemp", "AirTemp", "Humidity", "Rainfall"):
+                for c in ("TrackTemp", "TrackTempAsOf", "AirTemp", "Humidity", "Rainfall"):
                     ldf[c] = np.nan
 
             # Race control: neutralized windows & deleted laps
             intervals, neut_laps, deleted_pairs = parse_neutralized_windows(rc_raw)
-            is_neut = ldf["LapNumber"].isin(neut_laps).to_numpy()
+            overlap_flag = np.zeros(len(ldf), dtype=bool)
             if intervals:
                 starts = ldf["LapStartTS"].dt.tz_convert("UTC").dt.tz_localize(None).to_numpy()
                 ends = ldf["LapEndTS"].dt.tz_convert("UTC").dt.tz_localize(None).to_numpy()
@@ -365,11 +376,18 @@ def fetch_all() -> None:
                     iv_s = iv_start.tz_convert("UTC").tz_localize(None).to_datetime64()
                     iv_e = iv_end.tz_convert("UTC").tz_localize(None).to_datetime64()
                     overlap = valid_se & (starts <= iv_e) & (ends >= iv_s)
-                    is_neut = is_neut | overlap
-            ldf["IsNeutralized"] = is_neut
-            ldf["Deleted"] = [
-                (dn, ln) in deleted_pairs for dn, ln in zip(ldf["DriverNumber"], ldf["LapNumber"])
-            ]
+                    overlap_flag |= overlap
+            pairs = list(zip(ldf["DriverNumber"], ldf["LapNumber"]))
+            ldf["IsNeutralized"] = overlap_flag | ldf["LapNumber"].isin(neut_laps)
+            ldf["Deleted"] = [pair in deleted_pairs for pair in pairs]
+
+            # An overlapping flag is observable by lap completion. Explicit lap
+            # exclusions and deletions may be announced much later.
+            ldf["ExcludedAtTS"] = pd.DataFrame({
+                "overlap": ldf["LapEndTS"].where(overlap_flag),
+                "flag": pd.to_datetime(ldf["LapNumber"].map(neut_laps), utc=True),
+                "deleted": pd.to_datetime([deleted_pairs.get(pair) for pair in pairs], utc=True),
+            }).min(axis=1)
 
             # Compute GapToAheadSec within each LapNumber ordered by LapEndTS
             ldf = ldf.sort_values(["LapNumber", "LapEndTS"]).reset_index(drop=True)
@@ -412,6 +430,10 @@ def fetch_all() -> None:
                 "Driver",
                 "Team",
                 "LapNumber",
+                "LapStartTS",
+                "LapEndTS",
+                "TrackTempAsOf",
+                "ExcludedAtTS",
                 "Stint",
                 "Compound",
                 "TyreLife",

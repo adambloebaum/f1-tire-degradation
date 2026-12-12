@@ -595,8 +595,8 @@ def predict_race_final_stint_baselines(
         )
         return X[feature_cols]
 
-    gbm_ctx_eff = gbm_model.predict(build_gbm_X(ctx))
-    gbm_tgt_eff = gbm_model.predict(build_gbm_X(tgt))
+    gbm_ctx_eff = gbm_model.predict(build_gbm_X(ctx), num_threads=1)
+    gbm_tgt_eff = gbm_model.predict(build_gbm_X(tgt), num_threads=1)
     ctx_off = ctx["LapTimeSec"].to_numpy() - gbm_ctx_eff
     off_map = pd.Series(ctx_off).groupby(ctx["Driver"]).mean().to_dict()
     default_off = float(np.mean(ctx_off))
@@ -722,12 +722,135 @@ def summarize_eval(records: list[dict], label: str) -> dict:
 
     return {
         "label": label,
+        "forecast_protocol": "driver_stint_start_prior_completed_laps",
         "n_target_laps": len(df_p),
         "n_races": len(rdf),
         "overall": overall,
         "paired_tests": paired,
         "per_race_summary": race_rows,
     }
+
+
+def forecast_windows(
+    race: pd.DataFrame,
+    history: pd.DataFrame,
+    ref_temp: float,
+    estimated_laps: int,
+):
+    """Score clean final stints, issuing one forecast per driver at the actual stint start."""
+    # Eligibility and the eventual scoring mask are retrospective. Neither selects
+    # the drivers whose observations can inform the pace update.
+    counts = race.groupby("Driver")["IsFinalStint"].agg(["sum", "size"])
+    eligible = counts.index[(counts["sum"] >= 3) & (counts["size"] - counts["sum"] >= 3)]
+    if len(eligible) < 3:
+        return
+    targets = race[race["IsFinalStint"] & race["Driver"].isin(eligible)]
+    starts = history.groupby(["Driver", "Stint"])["StintStartTS"].first()
+    for driver, actual in targets.groupby("Driver"):
+        first = actual.iloc[0]
+        cutoff = starts.get((driver, first["Stint"]))
+        if pd.isna(cutoff):
+            continue
+        prior = history[
+            (history["LapEndTS"] < cutoff)
+            & (history["ExcludedAtTS"].isna() | (history["ExcludedAtTS"] > cutoff))
+        ]
+        median = prior["LapTimeSec"].median()
+        ctx = prior[prior["NoTraffic_15"] & prior["LapTimeSec"].between(0.90 * median, 1.07 * median)]
+        if (ctx["Driver"] == driver).sum() < 3:
+            continue
+        weather = prior.sort_values("LapStartTS")["TrackTempAsOf"].dropna()
+        mean_temp = float(weather.mean()) if len(weather) else ref_temp
+        latest = float(weather.iloc[-1]) if len(weather) else ref_temp
+
+        # Forecast the whole planned stint before selecting which laps to score.
+        # Neither the number of later clean laps nor their times change the draws.
+        start_lap = int(first["LapNumber"] - first["TyreLife"] + first["TyreAgeAtStart"] + 1)
+        # A fixed horizon covers every race here, including ones that run
+        # longer than the training estimate. Only observed clean laps are scored.
+        laps = np.arange(start_lap, start_lap + 100)
+        plan = pd.DataFrame(
+            {
+                **{k: first[k] for k in ("Circuit", "Driver", "Compound", "AbsCompoundNum", "FreshTyre")},
+                "LapNumber": laps,
+                "TyreLife": first["TyreAgeAtStart"] + 1 + laps - start_lap,
+                "TrackTemp": latest,
+            }
+        )
+        observed = ctx[list(plan.columns.drop("TrackTemp")) + ["LapTimeSec"]].copy()
+        observed["TrackTemp"] = ctx["TrackTempAsOf"].fillna(mean_temp)
+        frame = pd.concat([observed, plan], ignore_index=True)
+        frame["TotalRaceLaps"] = max(estimated_laps, start_lap)
+        frame["TyreAge"] = frame["TyreLife"] - 1.0
+        frame["LapFrac"] = frame["LapNumber"] / frame["TotalRaceLaps"]
+        frame["LapCentered"] = frame["LapNumber"] - frame["TotalRaceLaps"] / 2.0
+        frame["RaceMeanTrackTemp"] = mean_temp
+        frame["RaceTempCentered"] = mean_temp - ref_temp
+        frame["TrackTempWithinRace"] = frame["TrackTemp"] - mean_temp
+        yield frame, frame.index.to_numpy() < len(ctx), actual, start_lap
+
+
+def score_forecasts(
+    held_out: pd.DataFrame,
+    post_norm: dict,
+    post_nt: dict,
+    lmm_p: dict,
+    gbm_m: lgb.LGBMRegressor,
+    feat_cols: list[str],
+    circuits_all: list[str],
+    training: pd.DataFrame,
+    n_draws: int,
+    seed: int,
+    unseen_circuit: bool = False,
+) -> list[dict]:
+    """Apply the same timestamped context and planned lap features to all six models."""
+    history = pd.read_parquet(DATA_DIR / "forecast_laps.parquet").groupby("RaceId")
+    ref_temp = float(training["TrackTemp"].mean())
+    # The feed's TotalRaceLaps is the maximum recorded lap. Estimate race
+    # distance from training races only, including for unseen circuits.
+    distances = training.drop_duplicates("RaceId")
+    by_circuit = distances.groupby("Circuit")["TotalRaceLaps"].median()
+    typical = distances["TotalRaceLaps"].median()
+    records = []
+    for rid, race in held_out.groupby("RaceId"):
+        circ = str(race["Circuit"].iloc[0])
+        unseen = unseen_circuit or circ not in post_norm["seen_circuits"]
+        estimated_laps = round(by_circuit.get(circ, typical))
+        for frame, ctx, actual, start_lap in forecast_windows(
+            race, history.get_group(rid), ref_temp, estimated_laps
+        ):
+            rng = np.random.default_rng(
+                [seed, int(actual["SessionKey"].iloc[0]), int(actual["DriverNumber"].iloc[0])]
+            )
+            bn_pred, bn_lo, bn_hi = predict_race_final_stint_bayes(
+                frame, ctx, ~ctx, post_norm, rng, n_draws=n_draws, unseen_circuit=unseen
+            )
+            nt_pred, nt_lo, nt_hi = predict_race_final_stint_nested_t(
+                frame, ctx, ~ctx, post_nt, rng, n_draws=n_draws, unseen_circuit=unseen
+            )
+            base_preds = predict_race_final_stint_baselines(
+                frame, ctx, ~ctx, lmm_p, gbm_m, feat_cols, circuits_all
+            )
+            for lap in actual.itertuples():
+                i = int(lap.LapNumber) - start_lap
+                records.append(
+                    {
+                        "RaceId": rid,
+                        "Circuit": circ,
+                        "Driver": lap.Driver,
+                        "Compound": lap.Compound,
+                        "TyreAge": float(lap.TyreAge),
+                        "y_true": float(lap.LapTimeSec),
+                        "pred_bayes_normal": float(bn_pred[i]),
+                        "bayes_normal_lo90": float(bn_lo[i]),
+                        "bayes_normal_hi90": float(bn_hi[i]),
+                        "pred_bayes_nested_t": float(nt_pred[i]),
+                        "bayes_nested_t_lo90": float(nt_lo[i]),
+                        "bayes_nested_t_hi90": float(nt_hi[i]),
+                        **{f"pred_{name}": float(pred[i]) for name, pred in base_preds.items()},
+                    }
+                )
+    return records
 
 
 def evaluate_cv(
@@ -740,65 +863,26 @@ def evaluate_cv(
     """Run 5-fold grouped CV by RaceId (forecasting) or Circuit (unseen-circuit generalization)."""
     gkf = GroupKFold(n_splits=5)
     circuits_all = sorted(df_train["Circuit"].unique())
-    rng = np.random.default_rng(seed)
     records = []
 
     for fold, (tr_idx, te_idx) in enumerate(gkf.split(df_train, groups=df_train[group_col])):
         t0 = time.time()
         tr = df_train.iloc[tr_idx].copy()
         te = df_train.iloc[te_idx].copy()
+        ref_temp = float(tr["TrackTemp"].mean())
+        tr["RaceTempCentered"] = tr["RaceMeanTrackTemp"] - ref_temp
 
         post_norm = fit_bayes_linear_fold(tr, circuits_all, draws=400, tune=400, seed=seed + fold)
         post_nt = fit_bayes_nested_t_fold(tr, circuits_all, draws=400, tune=500, seed=seed + 100 + fold)
         lmm_p = fit_lmm_params_fold(tr)
         gbm_m, feat_cols = fit_gbm_fold(tr, circuits_all, seed=seed + fold)
 
-        n_eval_races = 0
-        for rid, rdf in te.groupby("RaceId"):
-            rdf = rdf.reset_index(drop=True)
-            elig_drvs = []
-            for drv, dg in rdf.groupby("Driver"):
-                if int((~dg["IsFinalStint"]).sum()) >= 3 and int((dg["IsFinalStint"]).sum()) >= 3:
-                    elig_drvs.append(drv)
-            if len(elig_drvs) < 3:
-                continue
-            sub = rdf[rdf["Driver"].isin(elig_drvs)].reset_index(drop=True)
-            ctx_mask = (~sub["IsFinalStint"]).to_numpy()
-            tgt_mask = sub["IsFinalStint"].to_numpy()
-
-            bn_pred, bn_lo, bn_hi = predict_race_final_stint_bayes(
-                sub, ctx_mask, tgt_mask, post_norm, rng, n_draws=300, unseen_circuit=unseen_circuit
-            )
-            nt_pred, nt_lo, nt_hi = predict_race_final_stint_nested_t(
-                sub, ctx_mask, tgt_mask, post_nt, rng, n_draws=300, unseen_circuit=unseen_circuit
-            )
-            base_preds = predict_race_final_stint_baselines(
-                sub, ctx_mask, tgt_mask, lmm_p, gbm_m, feat_cols, circuits_all
-            )
-
-            tgt = sub.loc[tgt_mask].reset_index(drop=True)
-            for i in range(len(tgt)):
-                records.append(
-                    {
-                        "RaceId": rid,
-                        "Circuit": str(tgt.loc[i, "Circuit"]),
-                        "Driver": str(tgt.loc[i, "Driver"]),
-                        "Compound": str(tgt.loc[i, "Compound"]),
-                        "TyreAge": float(tgt.loc[i, "TyreAge"]),
-                        "y_true": float(tgt.loc[i, "LapTimeSec"]),
-                        "pred_bayes_normal": float(bn_pred[i]),
-                        "bayes_normal_lo90": float(bn_lo[i]),
-                        "bayes_normal_hi90": float(bn_hi[i]),
-                        "pred_bayes_nested_t": float(nt_pred[i]),
-                        "bayes_nested_t_lo90": float(nt_lo[i]),
-                        "bayes_nested_t_hi90": float(nt_hi[i]),
-                        "pred_stint_mean": float(base_preds["stint_mean"][i]),
-                        "pred_lap_only": float(base_preds["lap_only"][i]),
-                        "pred_lmm": float(base_preds["lmm"][i]),
-                        "pred_gbm": float(base_preds["gbm"][i]),
-                    }
-                )
-            n_eval_races += 1
+        fold_records = score_forecasts(
+            te, post_norm, post_nt, lmm_p, gbm_m, feat_cols, circuits_all,
+            tr, 300, seed + fold, unseen_circuit,
+        )
+        records.extend(fold_records)
+        n_eval_races = len({row["RaceId"] for row in fold_records})
         print(f"  [{label}] fold {fold + 1}/5 done ({n_eval_races} races, {time.time() - t0:.1f}s)", flush=True)
 
     return summarize_eval(records, label)
@@ -807,7 +891,6 @@ def evaluate_cv(
 def evaluate_2026_ood(df_train: pd.DataFrame, df_ood: pd.DataFrame, seed: int = DEFAULT_SEED) -> dict:
     """Evaluate models trained on all 2023-2025 races on the unseen 2026 regulation era."""
     circuits_all = sorted(df_train["Circuit"].unique())
-    rng = np.random.default_rng(seed + 2026)
 
     npz = np.load(RESULTS_DIR / "bayes_posterior_draws.npz", allow_pickle=True)
     post_norm = {
@@ -843,53 +926,10 @@ def evaluate_2026_ood(df_train: pd.DataFrame, df_ood: pd.DataFrame, seed: int = 
     lmm_p = fit_lmm_params_fold(df_train)
     gbm_m, feat_cols = fit_gbm_fold(df_train, circuits_all, seed=seed)
 
-    records = []
-    for rid, rdf in df_ood.groupby("RaceId"):
-        rdf = rdf.reset_index(drop=True)
-        elig_drvs = []
-        for drv, dg in rdf.groupby("Driver"):
-            if int((~dg["IsFinalStint"]).sum()) >= 3 and int((dg["IsFinalStint"]).sum()) >= 3:
-                elig_drvs.append(drv)
-        if len(elig_drvs) < 3:
-            continue
-        sub = rdf[rdf["Driver"].isin(elig_drvs)].reset_index(drop=True)
-        ctx_mask = (~sub["IsFinalStint"]).to_numpy()
-        tgt_mask = sub["IsFinalStint"].to_numpy()
-        circ = str(sub["Circuit"].iloc[0])
-        is_unseen = circ not in post_norm["seen_circuits"]
-
-        bn_pred, bn_lo, bn_hi = predict_race_final_stint_bayes(
-            sub, ctx_mask, tgt_mask, post_norm, rng, n_draws=350, unseen_circuit=is_unseen
-        )
-        nt_pred, nt_lo, nt_hi = predict_race_final_stint_nested_t(
-            sub, ctx_mask, tgt_mask, post_nt, rng, n_draws=350, unseen_circuit=is_unseen
-        )
-        base_preds = predict_race_final_stint_baselines(
-            sub, ctx_mask, tgt_mask, lmm_p, gbm_m, feat_cols, circuits_all
-        )
-
-        tgt = sub.loc[tgt_mask].reset_index(drop=True)
-        for i in range(len(tgt)):
-            records.append(
-                {
-                    "RaceId": rid,
-                    "Circuit": circ,
-                    "Driver": str(tgt.loc[i, "Driver"]),
-                    "Compound": str(tgt.loc[i, "Compound"]),
-                    "TyreAge": float(tgt.loc[i, "TyreAge"]),
-                    "y_true": float(tgt.loc[i, "LapTimeSec"]),
-                    "pred_bayes_normal": float(bn_pred[i]),
-                    "bayes_normal_lo90": float(bn_lo[i]),
-                    "bayes_normal_hi90": float(bn_hi[i]),
-                    "pred_bayes_nested_t": float(nt_pred[i]),
-                    "bayes_nested_t_lo90": float(nt_lo[i]),
-                    "bayes_nested_t_hi90": float(nt_hi[i]),
-                    "pred_stint_mean": float(base_preds["stint_mean"][i]),
-                    "pred_lap_only": float(base_preds["lap_only"][i]),
-                    "pred_lmm": float(base_preds["lmm"][i]),
-                    "pred_gbm": float(base_preds["gbm"][i]),
-                }
-            )
+    records = score_forecasts(
+        df_ood, post_norm, post_nt, lmm_p, gbm_m, feat_cols, circuits_all,
+        df_train, 350, seed + 2026,
+    )
     return summarize_eval(records, "ood_2026_final_stint")
 
 

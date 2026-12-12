@@ -10,18 +10,20 @@ Hierarchical Bayesian decomposition of Formula 1 tire degradation, fuel burn, an
 
 ## Headline result
 
-Trained on 38,334 clean dry laps from 2023–2025 (62 Grands Prix, 24 circuits) and tested out-of-sample on final-stint pace forecasting across three regimes, the hierarchical nested Student-*t* model (`B1-nested-t`) with an online IRLS mid-race update outperforms Normal hierarchical Bayes and frequentist LMMs on grouped-by-race CV and 2026 OOD, ties black-box LightGBM across 2023–2025 cross-validation, and **achieves lower overall RMSE and MAE than LightGBM on the unseen 2026 regulation era** (including a 31.5% RMSE reduction on the new Madrid circuit).
+**LightGBM had the lowest final-stint forecast error in all three evaluations.** On 4,755 laps across 20 dry races in 2026, its RMSE was 1.037 seconds per lap, compared with 1.084 for the nested Student-*t* model. The difference across those 20 races was inconclusive in a paired Wilcoxon test (`p = 0.143`). The nested model led on the new Madrid circuit.
 
-| Model | By-Race CV RMSE / MAE (s) | Unseen-Circuit CV RMSE / MAE (s) | 2026 OOD RMSE / MAE (s) | Madrid 2026 (New Circuit) RMSE / MAE (s) |
+Every forecast uses the driver's own stint start as a cutoff for the entire field. A rival's lap can contribute only if it finished before that cutoff. The benchmark assumes the tire choice is known and estimates pace on laps later classified as clean. It uses 38,334 clean training laps from 62 dry races in 2023–2025.
+
+| Model | By-race CV RMSE / MAE (s) | Unseen-circuit CV RMSE / MAE (s) | 2026 RMSE / MAE (s) | Madrid 2026 RMSE / MAE (s) |
 |---|---|---|---|---|
-| **Bayes (`B1-nested-t` + IRLS)** | 0.946 / 0.601 | 0.966 / 0.620 | **1.006 / 0.636** | **1.165 / 0.853** |
-| LightGBM (black-box baseline) | **0.801 / 0.588** | **0.818 / 0.603** | 1.041 / 0.674 | 1.701 / 1.402 |
-| Bayes (`B1` Normal baseline) | 0.995 / 0.716 | 0.952 / 0.673 | 1.109 / 0.767 | 1.562 / 1.181 |
-| Frequentist LMM | 1.031 / 0.754 | 0.928 / 0.660 | 1.119 / 0.770 | 1.461 / 1.126 |
-| Lap-Only Linear | 1.190 / 0.957 | 1.190 / 0.957 | 1.218 / 0.981 | 1.296 / 1.017 |
-| Stint-Mean | 1.630 / 1.476 | 1.630 / 1.476 | 1.603 / 1.431 | 2.357 / 2.135 |
+| LightGBM | **0.805 / 0.590** | **0.860 / 0.635** | **1.037 / 0.683** | 1.718 / 1.412 |
+| Bayes (`B1-nested-t` + IRLS) | 1.167 / 0.692 | 1.201 / 0.725 | 1.084 / 0.721 | **1.253 / 0.897** |
+| Bayes (`B1` Normal) | 1.136 / 0.774 | 1.116 / 0.750 | 1.217 / 0.853 | 1.975 / 1.603 |
+| Frequentist LMM | 1.192 / 0.796 | 1.152 / 0.759 | 1.244 / 0.864 | 1.901 / 1.557 |
+| Lap-only linear | 1.395 / 0.965 | 1.395 / 0.965 | 1.241 / 0.954 | 1.490 / 1.119 |
+| Stint mean | 1.625 / 1.472 | 1.625 / 1.472 | 1.609 / 1.439 | 2.357 / 2.135 |
 
-Across 2023–2025 CV, `B1-nested-t` is statistically tied with LightGBM on paired per-race Wilcoxon tests (`p = 0.31` by-race, `p = 0.33` unseen-circuit) and significantly beats `B1` Normal on grouped-by-race CV (`-0.127 s` mean race RMSE, `p = 0.0039`), while trailing `B1` (`0.952 s`) and LMM (`0.928 s`) slightly on unseen-circuit overall RMSE (`0.966 s`) because of 2025 Monaco (`3.87 s` vs. `2.79 s`) despite lower MAE (`0.620 s` vs. `0.673 s` and `0.660 s`). On the 2026 regulation change (20 dry races, 4,755 final-stint laps), `B1-nested-t` finishes 0.035 s/lap ahead of LightGBM on overall RMSE and 0.038 s/lap ahead on MAE (LightGBM retains a slight edge on median per-race RMSE, `1.002` vs. `1.019 s`, Wilcoxon `p = 0.76`).
+The [forecast results](results/evaluation_and_simulator.json) use only observations available at each cutoff. The [original retrospective scores](results/retrospective_evaluation.json) use later laps and full-race weather. The [writeup](docs/writeup.md#forecasting-protocol) explains the scoring sample and differences between the two evaluations.
 
 ## Key findings
 
@@ -71,10 +73,10 @@ uv pip install -e . --no-build-isolation
 The `f1-deg` CLI exposes each pipeline stage:
 
 ```bash
-# Optional: re-fetch 2023-2026 lap, stint, weather, and race-control data from OpenF1 API
+# Fetch raw timing data before prepare, including after upgrading an older cache
 f1-deg fetch
 
-# Rebuild Pirelli metadata CSVs and clean train/OOD Parquets
+# Rebuild Pirelli metadata, clean laps and timestamped forecast history
 f1-deg pirelli
 f1-deg prepare
 
@@ -110,7 +112,7 @@ f1-tire-degradation/
 ├── explorer/
 │   ├── index.html              # Zero-dependency interactive pit-strategy explorer
 │   └── posterior_payload.json  # 24 circuits x 200 posterior draws (170 KB)
-├── data/                       # Curated Pirelli/pit-loss CSVs & clean Parquets
+├── data/                       # Pirelli/pit-loss CSVs, clean laps and forecast history
 ├── results/                    # JSON metrics & static figures (large .npz traces gitignored)
 ├── docs/
 │   ├── writeup.md              # Full technical writeup
