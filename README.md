@@ -2,7 +2,7 @@
 
 Hierarchical Bayesian decomposition of Formula 1 tire degradation, fuel burn, and track evolution across 82 dry Grands Prix (2023–2026), with an interactive client-side pit-strategy explorer and verified Pirelli compound/circuit datasets.
 
-> Full technical writeup: [docs/writeup.md](docs/writeup.md) (identification proof, model ablation ladder, temperature pseudoreplication analysis, out-of-sample benchmarks, and pit-strategy validation).
+> Paper: [paper/f1-tire-degradation.pdf](paper/f1-tire-degradation.pdf) (19 pages: data, model, four hypothesis tests, forecast benchmarks, and pit-strategy validation). A shorter technical note is in [docs/writeup.md](docs/writeup.md), and an interactive pit-strategy figure is at [adambloebaum.com/works/f1-tire-degradation](https://adambloebaum.com/works/f1-tire-degradation/).
 
 <p align="center">
   <img src="docs/images/explorer_hero.png" alt="Interactive F1 Tire Degradation and Pit-Strategy Explorer" width="840"/>
@@ -114,6 +114,10 @@ f1-tire-degradation/
 │   └── posterior_payload.json  # 24 circuits x 200 posterior draws (170 KB)
 ├── data/                       # Pirelli/pit-loss CSVs, clean laps and forecast history
 ├── results/                    # JSON metrics & static figures (large .npz traces gitignored)
+├── paper/
+│   ├── paper.md                # Paper source (Pandoc Markdown)
+│   ├── build.sh                # Builds the PDF with pandoc and headless Chrome
+│   └── f1-tire-degradation.pdf # Built paper
 ├── docs/
 │   ├── writeup.md              # Full technical writeup
 │   └── images/                 # Showcase figures & explorer screenshot
@@ -135,3 +139,5 @@ Python 3.13, PyMC 6, nutpie (Rust NUTS), ArviZ, NumPy, SciPy, pandas, PyArrow, s
 ## License
 
 MIT.
+
+This is an independent analysis of publicly available timing data from [OpenF1](https://openf1.org). It is not affiliated with or endorsed by Formula 1, the FIA, Pirelli, or any team. F1, Formula 1, and related marks are trademarks of Formula One Licensing B.V.

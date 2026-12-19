@@ -2,6 +2,8 @@
 
 *Hierarchical Bayesian modeling, online Student-t pace filtering, and probabilistic pit-strategy simulation across 82 dry Grands Prix (2023–2026).*
 
+This is the short technical note. The full paper is [paper/f1-tire-degradation.pdf](../paper/f1-tire-degradation.pdf).
+
 ---
 
 ## 1. The Modeling Problem
@@ -117,7 +119,7 @@ Three subtleties stand out:
 3. **Temperature pseudoreplication.** In `B1` (no race-level slope variance), Medium and Hard temperature effects appear hyper-precise ($\gamma_M = +0.0077, \gamma_H = +0.0079$, $P>0 = 1.000$) because 38,334 laps are treated as independent observations of 62 race-mean temperatures. Once `B1-nested-t` adds $\tau_{\text{race}}$, the signs remain consistent (warmer tracks accelerate Medium/Hard wear at $+0.0042/+0.0060$ s/lap per $+10^\circ\text{C}$, $P>0 = 0.80/0.91$, while cooler tracks likely drive Soft graining at $-0.0148$, $P<0 = 0.94$), and the posterior intervals widen to reflect the 62-race effective sample size.
 
 <p align="center">
-  <img src="docs/images/fig2_posteriors_h1_h2.png" alt="Season C-compound slopes and track temperature effects" width="840"/>
+  <img src="images/fig2_posteriors_h1_h2.png" alt="Season C-compound slopes and track temperature effects" width="840"/>
 </p>
 
 ### Nonlinearity and strategic right-censoring (no observable cliff)
@@ -125,7 +127,7 @@ Three subtleties stand out:
 All four nonlinear models (`B3` piecewise hinge, `B4` quadratic, `B5` P-spline, `B6` GP) agree on the same shape: rather than accelerating upward into a late-stint "cliff," observed average degradation **flattens slightly** after ~12–20 laps ($\delta_{\text{Medium}} = -0.0249$ s/lap, $P(\delta > 0) = 0.000$; $\delta_{\text{Hard}} = -0.0101$ s/lap, $P(\delta > 0) = 0.000$).
 
 <p align="center">
-  <img src="docs/images/fig1_degradation_curves.png" alt="Linear vs nonlinear Bayesian degradation curves and stint support" width="840"/>
+  <img src="images/fig1_degradation_curves.png" alt="Linear vs nonlinear Bayesian degradation curves and stint support" width="840"/>
 </p>
 
 Flattening at high tire age likely reflects **informative right-censoring (survivorship bias)** rather than the absence of physical cliffs: race engineers pit cars *before* catastrophic thermal failure occurs, so the minority of stints surviving past 25–30 laps disproportionately belong to low-wear setups, cooler conditions, and conservative tire management.
@@ -135,7 +137,7 @@ Flattening at high tire age likely reflects **informative right-censoring (survi
 Across the 62 dry races, the median estimated net race-lap pace slope is $\hat{\phi}_r = -0.0542$ s/lap (getting faster by roughly $3.1\text{ s}$ across a 57-lap race after removing tire wear). Sweeping assumed fuel sensitivity across the motorsport literature range ($0.020$–$0.045$ s/kg for a $110\text{ kg}$ race burn) shows that at the TUM benchmark median ($0.031$ s/kg), permanent circuits have near-zero net race-day evolution ($+0.24\text{ s}$), whereas street circuits still gain $-0.67\text{ s}$ over race distance (about $0.9\text{ s}$ more evolution than permanent tracks at every fuel sensitivity value).
 
 <p align="center">
-  <img src="docs/images/fig4_fuel_and_diagnostics.png" alt="Fuel vs track evolution sensitivity grid and B1-nested-t residuals" width="840"/>
+  <img src="images/fig4_fuel_and_diagnostics.png" alt="Fuel vs track evolution sensitivity grid and B1-nested-t residuals" width="840"/>
 </p>
 
 ### Circuit hierarchy vs. Pirelli 1–5 ratings
@@ -153,7 +155,7 @@ Clustering the 24 circuits on their posterior shifts $(u_{\text{SOFT}, k}, u_{\t
 Asphalt Abrasion is the strongest physical correlate of realized per-lap degradation, whereas Tyre Stress alone correlates weakly, likely because Pirelli already neutralizes high-energy circuits (Great Britain, Qatar, Spain) by nominating harder `C1`–`C3` allocations.
 
 <p align="center">
-  <img src="docs/images/fig3_circuit_effects_h4.png" alt="Circuit random effects and comparison to Pirelli severity ratings" width="840"/>
+  <img src="images/fig3_circuit_effects_h4.png" alt="Circuit random effects and comparison to Pirelli severity ratings" width="840"/>
 </p>
 
 ---
@@ -222,7 +224,7 @@ Using 400 posterior draws from `B1-nested-t` (including fresh race-to-race drift
 - **Rank correlation:** Simulated $P(\text{2-stop faster})$ correlates with the actual share of finishers executing 2+ stops at Spearman $\rho = +0.479$ ($p = 0.00152$).
 
 <p align="center">
-  <img src="docs/images/fig6_strategy_simulator.png" alt="Simulated 1-stop vs 2-stop race time curves for four showcase races" width="840"/>
+  <img src="images/fig6_strategy_simulator.png" alt="Simulated 1-stop vs 2-stop race time curves for four showcase races" width="840"/>
 </p>
 
 The showcase quartet captures both ends of the spectrum: high-abrasion Bahrain and Spain lean toward 2-stop strategies ($P(\text{2-stop}) = 60\%$ and $58\%$, both actually 2-stop races), while low-degradation Monza and Jeddah strongly favor 1-stop strategies ($P(\text{2-stop}) = 8\%$ and $0\%$, both actually 1-stop races).
