@@ -29,7 +29,7 @@ The [forecast results](results/evaluation_and_simulator.json) use only observati
 
 - **Pit stops separate tire wear from the race clock, but fuel burn and track evolution remain structurally confounded.** Within a single stint, lap number and tire age are collinear ($r = 1.00$). Across stints, pit stops reset tire age to zero and drop within-race correlation to $r = 0.44$ ($R^2 = 0.19$). The per-race lap slope $\phi_r$ (median $-0.054$ s/lap) absorbs both fuel burn and track rubbering-in; sweeping fuel sensitivity from $0.020$ to $0.045$ s/kg shows street circuits evolve roughly $0.9$ s faster over a race distance than permanent circuits.
 - **Heavy tails and weekend-to-weekend slope drift dominate model fit.** Replacing the Gaussian likelihood with Student-*t* ($\nu = 2.12, \sigma_\varepsilon = 0.270$ s) improves PSIS-LOO by $+8,387$ points over `B1`; adding nested race-within-circuit slope variation ($\tau_{\text{race}}$) adds another $+1,280$ points ($+9,668$ total) and brings in-sample 90% predictive coverage to $90.1\%$. All eight PyMC 6.4 models sample with zero divergences.
-- **Compound ordering holds strictly; pooling fixes Pirelli track-matching inversion.** Under `B1-nested-t`, relative degradation slopes order Soft $+0.0894$ > Medium $+0.0612$ > Hard $+0.0491$ s/lap ($P(S > M > H) = 0.997$). Unpooled C1–C5 regressions appear inverted because Pirelli assigns C1–C3 to high-energy or abrasive tracks and C3–C5 to smooth street tracks; conditioning on circuit effects in `B2` restores monotonic C1 < C2 < C3 < C4 < C5 ordering in 2024 and near-monotonic ordering in 2025 (with C4 slightly below C3).
+- **Soft > Medium > Hard holds; circuit effects explain most of the C1–C5 inversion.** Under `B1-nested-t`, relative degradation slopes order Soft $+0.0894$ > Medium $+0.0612$ > Hard $+0.0491$ s/lap ($P(S > M > H) = 0.997$). Unpooled C1–C5 regressions appear inverted because Pirelli assigns C1–C3 to high-energy or abrasive tracks and C3–C5 to smooth street tracks; conditioning on circuit effects in `B2` restores monotonic C1 < C2 < C3 < C4 < C5 ordering in 2024 and near-monotonic ordering in 2025 (with C4 slightly below C3). The 2023 order is incomplete: C3 and C4 are nearly level, and C5 ($+0.0167$, 95% CI $[-0.0217, +0.0522]$) has only 43 clean laps.
 - **Race-level random slopes expose temperature pseudoreplication.** Without race-level random slopes (`B1`), track temperature looks artificially certain on Medium and Hard ($P(\gamma > 0) = 1.000$) because 38,334 laps get treated as independent replicates of 62 race temperatures. Adding $\tau_{\text{race}}$ keeps the same signs (Medium $+0.0042$, Hard $+0.0060$, Soft $-0.0148$ s/lap per $+10^\circ\text{C}$, likely reflecting cold Soft graining) while widening uncertainty to the 62-race effective sample size ($P(\gamma > 0) = 0.80, 0.91, 0.06$).
 - **Observational telemetry shows survivorship flattening rather than a tire cliff.** Across piecewise-hinge (`B3`), quadratic (`B4`), P-spline (`B5`), and Gaussian Process (`B6`) models, curves bend concave rather than accelerating upward ($\delta_{\text{Medium}} = -0.025$ s/lap, $\delta_{\text{Hard}} = -0.010$ s/lap), likely reflecting teams pitting before severe degradation occurs.
 - **Latent circuit effects track Pirelli Asphalt Abrasion, not Tyre Stress.** Persistent circuit shifts $u_{ck}$ correlate with Pirelli's published Asphalt Abrasion rating at Spearman $\rho = +0.628$ ($p = 0.0010$) and Combined Severity at $\rho = +0.544$ ($p = 0.0060$), while Tyre Stress alone is weaker ($\rho = +0.314, p = 0.135$), likely because Pirelli offsets high-energy tracks with harder compounds.
@@ -50,7 +50,7 @@ Open [explorer/index.html](explorer/index.html) directly in any browser (zero bu
 
 ## Open Pirelli & pit-loss datasets
 
-Three curated CSV tables are tracked directly in `data/` so anyone can reuse them without scraping or re-fetching telemetry:
+Three curated CSV tables are tracked directly in `data/` for reuse without scraping or re-fetching telemetry (see [License](#license) for terms):
 
 | File | Rows | Contents |
 |---|---|---|
@@ -138,6 +138,6 @@ Python 3.13, PyMC 6, nutpie (Rust NUTS), ArviZ, NumPy, SciPy, pandas, PyArrow, s
 
 ## License
 
-MIT.
+The code is under the [MIT License](LICENSE). The data is not: [OpenF1](https://openf1.org) is licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), so files derived from it are shared here under the same license, for non-commercial use with attribution. [data/LICENSE.md](data/LICENSE.md) lists them.
 
 This is an independent analysis of publicly available timing data from [OpenF1](https://openf1.org). It is not affiliated with or endorsed by Formula 1, the FIA, Pirelli, or any team. F1, Formula 1, and related marks are trademarks of Formula One Licensing B.V.

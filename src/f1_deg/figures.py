@@ -13,6 +13,12 @@ from f1_deg.paths import COMPOUND_ORDER, DOCS_IMAGES_DIR, FIGURES_DIR, RESULTS_D
 from f1_deg.plot_style import COMPOUND_COLORS, COMPOUND_STYLES, configure_plots
 
 
+def save_figure(fig, name: str) -> None:
+    """Write a PNG for the README and web, and an SVG for the paper."""
+    fig.savefig(FIGURES_DIR / f"{name}.png")
+    fig.savefig(FIGURES_DIR / f"{name}.svg", metadata={"Date": None})
+
+
 def make_fig1_degradation_curves(plt, eda: dict, bayes: dict) -> None:
     """Small multiples of SOFT/MEDIUM/HARD Bayesian degradation curves + stint-age support."""
     fig, axes = plt.subplots(
@@ -92,7 +98,7 @@ def make_fig1_degradation_curves(plt, eda: dict, bayes: dict) -> None:
         ax.axhline(0.0, color="#888888", linewidth=0.6)
         ax.set_title(f"{c.title()} (n = {support[c]['total_stints']:,} stints)", pad=5)
         ax.set_ylim(-0.15, ymax)
-        ax.set_xlim(0, max_plot)
+        ax.set_xlim(0, max_plot + 1.5)
         if i == 0:
             ax.set_ylabel("Cumulative degradation (s)")
         ax.grid(axis="y", color="#E5E5E5", linewidth=0.5)
@@ -100,7 +106,7 @@ def make_fig1_degradation_curves(plt, eda: dict, bayes: dict) -> None:
         xs = [t for t in age_ticks if t <= max_plot]
         ys = [support[c]["stints_reaching"][str(t)] for t in xs]
         ax_bar.bar(xs, ys, width=2.6, color="#666666", alpha=0.75, edgecolor="none")
-        ax_bar.set_xlim(0, max_plot)
+        ax_bar.set_xlim(0, max_plot + 1.5)
         ax_bar.set_xlabel("Tire age (laps)")
         if i == 0:
             ax_bar.set_ylabel("Stints ≥ a")
@@ -116,7 +122,7 @@ def make_fig1_degradation_curves(plt, eda: dict, bayes: dict) -> None:
         frameon=False,
         fontsize=8.8,
     )
-    fig.savefig(FIGURES_DIR / "fig1_degradation_curves.png")
+    save_figure(fig, "fig1_degradation_curves")
     plt.close(fig)
 
 
@@ -180,6 +186,7 @@ def make_fig2_posteriors_h1_h2(plt, bayes: dict) -> None:
             va="bottom",
             fontsize=8.4,
             color="black",
+            bbox={"facecolor": "white", "edgecolor": "none", "pad": 1.0},
         )
     ax2.axvline(0.0, color="#666666", linestyle="--", linewidth=0.9)
     ax2.set_yticks(y2)
@@ -191,7 +198,7 @@ def make_fig2_posteriors_h1_h2(plt, bayes: dict) -> None:
     ax2.set_title("(b) Track-temperature effect γ (B1-nested-t)", pad=6)
     ax2.grid(axis="x", color="#E5E5E5", linewidth=0.5)
 
-    fig.savefig(FIGURES_DIR / "fig2_posteriors_h1_h2.png")
+    save_figure(fig, "fig2_posteriors_h1_h2")
     plt.close(fig)
 
 
@@ -275,17 +282,17 @@ def make_fig3_circuit_effects_h4(plt, freq: dict, bayes: dict) -> None:
 
     label_offsets = {
         "Bahrain": (0.20, 0.0018, "left"),
-        "Belgium": (0.22, -0.0022, "left"),
+        "Belgium": (-0.24, 0.0012, "right"),
         "Japan": (-0.25, 0.0022, "right"),
         "Abu Dhabi": (0.22, 0.0018, "left"),
-        "China": (-0.24, 0.0020, "right"),
+        "China": (0.24, -0.0014, "left"),
         "Spain": (-0.22, 0.0025, "right"),
-        "Monaco": (0.22, 0.0020, "left"),
+        "Monaco": (0.22, -0.0018, "left"),
         "Las Vegas": (-0.24, 0.0020, "right"),
         "Qatar": (-0.24, -0.0022, "right"),
-        "United States": (0.24, 0.0015, "left"),
+        "United States": (0.24, -0.0004, "left"),
         "Great Britain": (-0.25, 0.0005, "right"),
-        "Mexico City": (-0.22, -0.0020, "right"),
+        "Mexico City": (-0.22, 0.0016, "right"),
         "Miami": (0.25, -0.0025, "left"),
         "Canada": (0.22, 0.0018, "left"),
     }
@@ -329,7 +336,7 @@ def make_fig3_circuit_effects_h4(plt, freq: dict, bayes: dict) -> None:
     ax2.set_title("(b) Posterior circuit effects vs. Pirelli ratings", pad=6)
     ax2.grid(color="#EEEEEE", lw=0.5)
 
-    fig.savefig(FIGURES_DIR / "fig3_circuit_effects_h4.png")
+    save_figure(fig, "fig3_circuit_effects_h4")
     plt.close(fig)
 
 
@@ -351,9 +358,10 @@ def make_fig4_fuel_and_diagnostics(plt, freq: dict, bayes: dict) -> None:
     ax1.grid(color="#EEEEEE", lw=0.5)
 
     binned = bayes["PPC_B1_nested_t"]["binned_residuals_by_age"]
+    dodge = {"SOFT": -0.4, "MEDIUM": 0.0, "HARD": 0.4}
     for c in COMPOUND_ORDER:
         rows = binned[c]
-        xs = [r["age_mid"] for r in rows]
+        xs = [r["age_mid"] + dodge[c] for r in rows]
         ys = [r["mean_resid"] for r in rows]
         err = [1.96 * r["se_resid"] for r in rows]
         ax2.errorbar(
@@ -369,14 +377,14 @@ def make_fig4_fuel_and_diagnostics(plt, freq: dict, bayes: dict) -> None:
             label=c.title(),
         )
     ax2.axhline(0.0, color="#666666", lw=0.9, linestyle="--")
-    ax2.set_ylim(-0.14, 0.24)
+    ax2.set_ylim(-0.17, 0.29)
     ax2.set_xlabel("Tire age (laps)")
     ax2.set_ylabel("Mean residual ± 1.96 SE (s)")
     ax2.set_title("(b) B1-nested-t mean residuals (right-skewed tail)", pad=6)
     ax2.legend(loc="lower right", ncol=3, frameon=True, facecolor="white", edgecolor="#CCCCCC", fontsize=8.2)
     ax2.grid(color="#EEEEEE", lw=0.5)
 
-    fig.savefig(FIGURES_DIR / "fig4_fuel_and_diagnostics.png")
+    save_figure(fig, "fig4_fuel_and_diagnostics")
     plt.close(fig)
 
 
@@ -425,20 +433,21 @@ def make_fig5_predictive_eval(plt, ev: dict) -> None:
     b1 = ax2.bar(xb - bw / 2, cov_norm, width=bw * 0.90, color="#E07A5F", edgecolor="black", lw=0.5, label="Bayes (Normal)")
     b2 = ax2.bar(xb + bw / 2, cov_nt, width=bw * 0.90, color="#B22222", edgecolor="black", lw=0.5, label="Bayes (Nested-t)")
     for b, h, w in zip(b1, cov_norm, w_norm):
-        ax2.text(b.get_x() + b.get_width() / 2, h + 0.9, f"{h:.1f}%\n({w:.1f}s)", ha="center", va="bottom", fontsize=7.0)
+        ax2.text(b.get_x() + b.get_width() / 2, h - 2, f"{h:.1f}%\n({w:.1f} s)", ha="center", va="top", fontsize=7.2)
     for b, h, w in zip(b2, cov_nt, w_nt):
-        ax2.text(b.get_x() + b.get_width() / 2, h + 0.9, f"{h:.1f}%\n({w:.1f}s)", ha="center", va="bottom", fontsize=7.0)
+        ax2.text(b.get_x() + b.get_width() / 2, h - 2, f"{h:.1f}%\n({w:.1f} s)", ha="center", va="top", fontsize=7.2, color="white")
 
     ax2.axhline(90.0, color="black", linestyle="--", linewidth=1.1, label="Nominal 90%")
     ax2.set_xticks(xb)
     ax2.set_xticklabels(reg_short, fontsize=9)
-    ax2.set_ylim(55, 106)
+    ax2.set_ylim(0, 124)
+    ax2.set_yticks(range(0, 101, 20))
     ax2.set_ylabel("Empirical 90% PPI coverage (%)")
     ax2.set_title("(b) 90% PPI coverage (mean width in s)", pad=6)
-    ax2.legend(loc="lower right", frameon=True, facecolor="white", edgecolor="#CCCCCC", fontsize=7.6)
+    ax2.legend(loc="upper center", ncol=2, frameon=True, facecolor="white", edgecolor="#CCCCCC", fontsize=7.4)
     ax2.grid(axis="y", color="#EEEEEE", lw=0.5)
 
-    fig.savefig(FIGURES_DIR / "fig5_predictive_eval.png")
+    save_figure(fig, "fig5_predictive_eval")
     plt.close(fig)
 
 
@@ -449,7 +458,7 @@ def make_fig6_strategy_simulator(plt, ev: dict) -> None:
     if len(keys) < 4:
         keys = list(showcase.keys())[:4]
 
-    fig, axes = plt.subplots(2, 2, figsize=(9.2, 5.4), gridspec_kw={"hspace": 0.36, "wspace": 0.24})
+    fig, axes = plt.subplots(2, 2, figsize=(9.2, 5.8), gridspec_kw={"hspace": 0.40, "wspace": 0.24})
     axes_flat = axes.ravel()
 
     for idx, rk in enumerate(keys):
@@ -488,11 +497,11 @@ def make_fig6_strategy_simulator(plt, ev: dict) -> None:
         )
         ax.set_xlabel("First pit-stop lap")
         if idx % 2 == 0:
-            ax.set_ylabel("Race time vs. optimal mean (s)")
+            ax.set_ylabel("Time vs. optimal mean (s)")
         ax.legend(loc="upper right", frameon=True, facecolor="white", edgecolor="#CCCCCC", fontsize=7.6)
         ax.grid(color="#EEEEEE", lw=0.5)
 
-    fig.savefig(FIGURES_DIR / "fig6_strategy_simulator.png")
+    save_figure(fig, "fig6_strategy_simulator")
     plt.close(fig)
 
 

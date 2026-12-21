@@ -1,5 +1,5 @@
-@page { size: Letter; margin: 0.95in 1in 1in; @bottom-center { content: counter(page); font: 9pt "Linux Libertine O", "Times New Roman", serif; } }
-html { font: 10.5pt/1.42 "Linux Libertine O", "Times New Roman", Times, serif; color: #000; background: #fff; }
+@page { size: Letter; margin: 0.95in 1in 1in; @bottom-center { content: counter(page); font: 9pt "Times New Roman", Times, serif; } }
+html { font: 10.5pt/1.4 "Times New Roman", Times, serif; color: #000; background: #fff; }
 body { max-width: none; margin: 0; padding: 0; hyphens: auto; text-align: justify; }
 header { text-align: center; margin-bottom: 1.4em; }
 h1.title { font-size: 18pt; line-height: 1.2; margin: 0 0 .5em; hyphens: none; }

@@ -46,6 +46,7 @@ def configure_plots():
             "axes.spines.top": False,
             "axes.spines.right": False,
             "axes.grid": False,
+            "axes.axisbelow": True,
             "savefig.facecolor": "white",
             "savefig.dpi": 220,
             "savefig.bbox": "tight",
